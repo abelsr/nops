@@ -41,15 +41,19 @@ def _scalar_grad(u: Tensor, x: Tensor, *, create_graph: bool = True) -> Tensor:
     """
     if u.dim() > 1 and u.shape[-1] == 1:
         u = u.squeeze(-1)
-    grad_outputs = torch.ones_like(u)
-    (grad_u,) = torch.autograd.grad(
-        u,
-        x,
-        grad_outputs=grad_outputs,
-        create_graph=create_graph,
-        retain_graph=True,
-    )
-    return grad_u  # (N, d)
+    if not x.requires_grad:
+        raise ValueError("Coordinates must require gradients")
+    grad_u = None
+    if u.requires_grad:
+        (grad_u,) = torch.autograd.grad(
+            u, x, grad_outputs=torch.ones_like(u), create_graph=create_graph,
+            retain_graph=True, allow_unused=True,
+        )
+    if grad_u is None:
+        grad_u = torch.zeros_like(x)
+    # Keep zero derivatives differentiable for higher-order operators and loss.backward().
+    return grad_u + x * 0 if create_graph else grad_u
+
 
 
 # ---------------------------------------------------------------------------
@@ -128,14 +132,7 @@ def divergence(u: Tensor, x: Tensor, *, create_graph: bool = True) -> Tensor:
     d = x.shape[-1]
     div = torch.zeros(u.shape[0], device=u.device, dtype=u.dtype)
     for i in range(d):
-        grad_outputs = torch.ones(u.shape[0], device=u.device, dtype=u.dtype)
-        (g,) = torch.autograd.grad(
-            u[..., i],
-            x,
-            grad_outputs=grad_outputs,
-            create_graph=create_graph,
-            retain_graph=True,
-        )
+        g = _scalar_grad(u[..., i], x, create_graph=create_graph)
         div = div + g[..., i]
     return div  # (N,)
 
@@ -165,14 +162,7 @@ def laplacian(u: Tensor, x: Tensor, *, create_graph: bool = True) -> Tensor:
     d = x.shape[-1]
     lap = torch.zeros(grad_u.shape[0], device=u.device, dtype=u.dtype)
     for i in range(d):
-        grad_outputs = torch.ones(grad_u.shape[0], device=grad_u.device, dtype=grad_u.dtype)
-        (g2,) = torch.autograd.grad(
-            grad_u[..., i],
-            x,
-            grad_outputs=grad_outputs,
-            create_graph=create_graph,
-            retain_graph=True,
-        )
+        g2 = _scalar_grad(grad_u[..., i], x, create_graph=create_graph)
         lap = lap + g2[..., i]
     return lap  # (N,)
 
@@ -248,25 +238,14 @@ def time_derivative(u: Tensor, t: Tensor, *, create_graph: bool = True) -> Tenso
         ``∂u/∂t``, same shape as ``u``.
     """
     if u.dim() == 1 or (u.dim() == 2 and u.shape[-1] == 1):
-        # Scalar case
-        if u.dim() == 2:
-            u = u.squeeze(-1)
-        grad_outputs = torch.ones_like(u)
-        (du_dt,) = torch.autograd.grad(
-            u, t, grad_outputs=grad_outputs, create_graph=create_graph, retain_graph=True
-        )
-        return du_dt.squeeze(-1) if du_dt.dim() == 2 else du_dt
-    else:
-        # Vector case: differentiate each component
-        m = u.shape[-1]
-        cols = []
-        for i in range(m):
-            grad_outputs = torch.ones(u.shape[0], device=u.device, dtype=u.dtype)
-            (g,) = torch.autograd.grad(
-                u[..., i], t, grad_outputs=grad_outputs, create_graph=create_graph, retain_graph=True
-            )
-            cols.append(g.squeeze(-1) if g.dim() == 2 else g)
-        return torch.stack(cols, dim=-1)
+        g = _scalar_grad(u, t, create_graph=create_graph)
+        return g.squeeze(-1) if g.dim() == 2 else g
+    cols = []
+    for i in range(u.shape[-1]):
+        g = _scalar_grad(u[..., i], t, create_graph=create_graph)
+        cols.append(g.squeeze(-1) if g.dim() == 2 else g)
+    return torch.stack(cols, dim=-1)
+
 
 
 def second_time_derivative(u: Tensor, t: Tensor, *, create_graph: bool = True) -> Tensor:
