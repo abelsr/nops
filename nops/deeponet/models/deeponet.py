@@ -272,11 +272,10 @@ class DeepONetCartesianProd(DeepONet):
         )  # [batch_size, num_trunk_points, latent_size]
         dot_product = torch.sum(product, dim=-1)  # [batch_size, num_trunk_points]
 
-        # Apply output transformation
-        if self.num_outputs > 1 or self.output_transform is not None:
-            output = self.output_transform(
-                dot_product.unsqueeze(-1)
-            )  # [batch_size, num_trunk_points, num_outputs]
+        # Match the base DeepONet: transform the unreduced latent product
+        # for multiple outputs and use its dot product for a single output.
+        if self.output_transform is not None:
+            output = self.output_transform(product)
         else:
             output = dot_product.unsqueeze(-1)  # [batch_size, num_trunk_points, 1]
 
