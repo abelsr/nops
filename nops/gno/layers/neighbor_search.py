@@ -128,62 +128,52 @@ def knn_graph(
     Returns:
         edge_index (torch.Tensor): Edge indices of shape [2, n_edges]
     """
-    # Handle input dimensions
-    if pos.dim() == 2:  # [n_points, pos_dim]
-        n_points = pos.shape[0]
-        pos_dim = pos.shape[1]
-        batch_size = 1
-        pos = pos.unsqueeze(0)  # [1, n_points, pos_dim]
-        if batch is None:
-            batch = torch.zeros(n_points, dtype=torch.long, device=pos.device)
-        else:
-            batch = batch.unsqueeze(0)  # [1, n_points]
-    elif pos.dim() == 3:  # [batch_size, n_points, pos_dim]
-        batch_size, n_points, pos_dim = pos.shape
-        if batch is None:
-            batch = torch.arange(batch_size, device=pos.device)
-            batch = batch.unsqueeze(-1).expand(-1, n_points).reshape(-1)
-        else:
-            if batch.dim() == 1:
-                batch = batch.unsqueeze(0).expand(batch_size, -1).reshape(-1)
-            elif batch.dim() == 2 and batch.shape[0] == batch_size:
-                batch = batch.reshape(-1)
-    else:
+    if pos.dim() not in (2, 3):
         raise ValueError(f"Position tensor must be 2D or 3D, got {pos.dim()}D")
+    if k < 0:
+        raise ValueError("k must be non-negative")
+    if flow not in ("source_to_target", "target_to_source"):
+        raise ValueError(f"Unknown flow: {flow}")
 
-    # For simplicity, compute KNN per-batch-item separately
-    # This returns edge indices that are valid within each batch item
-    edge_indices = []
-
-    for b in range(batch_size):
-        pos_b = pos[b]  # [n_points, pos_dim]
-
-        # Compute pairwise distances for this batch item
-        pos_squared = torch.sum(pos_b**2, dim=1, keepdim=True)  # [n_points, 1]
-        pos_dot = torch.matmul(pos_b, pos_b.t())  # [n_points, n_points]
-        dist_squared = pos_squared + pos_squared.t() - 2 * pos_dot
-        dist_squared = torch.clamp(dist_squared, min=0.0)
-        dist = torch.sqrt(dist_squared + 1e-12)  # [n_points, n_points]
-
-        # Set self-distance to inf if loops not allowed
-        if not loop:
-            dist.fill_diagonal_(float("inf"))
-
-        # Get k nearest neighbors for each node
-        _, knn_indices = torch.topk(dist, k=min(k, n_points), dim=1, largest=False)
-
-        # Create edges for this batch
-        if flow == "source_to_target":
-            src = torch.arange(n_points, device=pos.device).unsqueeze(1).expand(-1, k)
-            dst = knn_indices
+    if pos.dim() == 2:
+        n = pos.shape[0]
+        pos_flat = pos
+        labels = (torch.zeros(n, device=pos.device, dtype=torch.long)
+                  if batch is None else batch.reshape(-1).to(pos.device))
+        if labels.numel() != n:
+            raise ValueError("batch must contain one label per node")
+    else:
+        b, n, d = pos.shape
+        pos_flat = pos.reshape(-1, d)
+        # Distinct outer batch elements can never share edges, even when
+        # explicit per-node labels happen to be identical.
+        outer = torch.arange(b, device=pos.device).repeat_interleave(n)
+        if batch is None:
+            labels = outer
         else:
-            src = knn_indices
-            dst = torch.arange(n_points, device=pos.device).unsqueeze(1).expand(-1, k)
+            labels = batch.to(pos.device)
+            if labels.numel() == n:
+                labels = labels.reshape(1, n).expand(b, n).reshape(-1)
+            elif labels.numel() == b * n:
+                labels = labels.reshape(-1)
+            else:
+                raise ValueError("batch must contain n_points or batch_size * n_points labels")
 
-        # Flatten and append to list
-        edge_indices.append(torch.stack([src.flatten(), dst.flatten()], dim=0))
-
-    # Concatenate all edges
-    edge_index = torch.cat(edge_indices, dim=1)  # [2, total_edges]
-
-    return edge_index
+    N = pos_flat.shape[0]
+    if N == 0 or k == 0:
+        return torch.empty((2, 0), dtype=torch.long, device=pos.device)
+    distances = torch.cdist(pos_flat, pos_flat)
+    same_graph = labels[:, None] == labels[None, :]
+    if pos.dim() == 3:
+        same_graph &= outer[:, None] == outer[None, :]
+    if not loop:
+        same_graph.fill_diagonal_(False)
+    distances = distances.masked_fill(~same_graph, float("inf"))
+    actual_k = min(k, N)
+    values, neighbors = distances.topk(actual_k, dim=1, largest=False)
+    valid = torch.isfinite(values)
+    centers = torch.arange(N, device=pos.device)[:, None].expand(-1, actual_k)[valid]
+    neighbors = neighbors[valid]
+    if flow == "source_to_target":
+        return torch.stack((centers, neighbors))
+    return torch.stack((neighbors, centers))
