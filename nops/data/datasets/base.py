@@ -73,6 +73,8 @@ class BasePDEDataset(Dataset, ABC):
                 raise FileNotFoundError(f"Dataset file not found: {self._path}")
             # Load just to know the length; keep the full file on disk
             meta = torch.load(self._path, map_location="cpu", weights_only=True)
+            if hasattr(self, "snapshot_idx") and self.snapshot_idx is None:
+                self.snapshot_idx = meta.get("snapshot_idx") if meta.get("snapshot_idx") is not None else -1
             self._n = self._infer_length(meta["data"])
             self._disk_data: dict[str, Tensor] | None = None  # lazy
 
@@ -131,6 +133,7 @@ class BasePDEDataset(Dataset, ABC):
             {
                 "data": data,
                 "class": self.__class__.__name__,
+                "snapshot_idx": getattr(self, "snapshot_idx", None),
             },
             path,
         )

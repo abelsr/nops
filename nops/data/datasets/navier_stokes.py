@@ -56,7 +56,7 @@ class NavierStokesDataset(BasePDEDataset):
         n_samples: int = 1000,
         mode: Literal["memory", "disk"] = "memory",
         path: str | Path | None = None,
-        snapshot_idx: int = -1,
+        snapshot_idx: int | None = None,
     ) -> None:
         self.snapshot_idx = snapshot_idx
 
@@ -69,6 +69,8 @@ class NavierStokesDataset(BasePDEDataset):
                 generator = NavierStokesGenerator()
             data = generator.generate(n_samples)
 
+        if self.snapshot_idx is None:
+            self.snapshot_idx = -1
         super().__init__(data=data, mode=mode)
 
     def _make_pair(self, data: dict[str, Tensor], idx: int) -> tuple[Tensor, Tensor]:
@@ -80,4 +82,4 @@ class NavierStokesDataset(BasePDEDataset):
     def load(cls, path: str | Path) -> "NavierStokesDataset":
         path = Path(path)
         raw = torch.load(path, map_location="cpu", weights_only=True)
-        return cls(data=raw["data"], mode="memory")
+        return cls(data=raw["data"], mode="memory", snapshot_idx=raw.get("snapshot_idx", -1))
