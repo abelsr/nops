@@ -3,6 +3,7 @@ Graph Neural Operator (GNO) model for learning operators on irregular meshes.
 """
 
 from typing import Any, Optional
+import math
 
 import torch
 import torch.nn as nn
@@ -30,6 +31,7 @@ class GNO(nn.Module):
         radius (float, optional): Radius for neighbor search. Default: 0.1.
         k_neighbors (int, optional): Number of neighbors for KNN graph.
         max_num_neighbors (int, optional): Max neighbors per node for radius graph.
+        pos_dim (int, optional): Coordinate dimension; defaults to 2 for GNO/GNO2D and 3 for GNO3D.
         neighbor_strategy (str): Strategy for building graph ('radius' or 'knn').
         add_grid (bool): Whether to append grid coordinates to input.
         skip (str): Type of skip connection ('skip', 'proj', or None).
@@ -52,6 +54,7 @@ class GNO(nn.Module):
         skip: str = "skip",
         dropout: float = 0.0,
         max_num_neighbors: Optional[int] = None,
+        pos_dim: Optional[int] = None,
         **kwargs: Any,
     ):
         super().__init__()
@@ -72,9 +75,10 @@ class GNO(nn.Module):
         self.max_num_neighbors = max_num_neighbors
 
         # Determine effective input channels
-        effective_in_channels = in_channels + (
-            2 if add_grid else 0
-        )  # pos_dim=2 for now
+        self.pos_dim = pos_dim if pos_dim is not None else self._position_dim()
+        if self.pos_dim < 1:
+            raise ValueError("pos_dim must be positive")
+        effective_in_channels = in_channels + (self.pos_dim if add_grid else 0)
 
         # Lifting layer
         if lifting_channels is not None:
@@ -188,12 +192,15 @@ class GNO(nn.Module):
 
         # Handle positions
         if pos is None:
-            # Generate default grid positions if not provided
             pos = self._default_positions(n_points, x.device, x.dtype)
-        elif pos.dim() == 2:  # [n_points, pos_dim]
-            pos = pos.unsqueeze(0).expand(batch_size, -1, -1)
-        elif pos.shape[0] == 1 and batch_size > 1:
-            pos = pos.expand(batch_size, -1, -1)
+        if pos.dim() == 2:
+            pos = pos.unsqueeze(0)
+        if pos.dim() != 3 or pos.shape[1] != n_points or pos.shape[2] != self.pos_dim:
+            raise ValueError(f"Expected positions with shape [batch, {n_points}, {self.pos_dim}]")
+        if pos.shape[0] == 1 and batch_size > 1:
+            pos = pos.expand(batch_size, -1, -1).contiguous()
+        if pos.shape[0] != batch_size:
+            raise ValueError("Position batch size does not match input")
 
         # Add grid coordinates if requested
         if self.add_grid:
@@ -226,84 +233,35 @@ class GNO(nn.Module):
 
         return x
 
+    def _position_dim(self) -> int:
+        return 2
+
     def _default_positions(
         self, n_points: int, device: torch.device, dtype: torch.dtype
     ) -> torch.Tensor:
-        """Generate default positions on a regular grid."""
-        # Simple 1D line of points
-        positions = torch.linspace(0, 1, n_points, device=device, dtype=dtype)
-        positions = positions.unsqueeze(-1)  # [n_points, 1]
-        return positions
+        """Generate a regular grid with at least n_points and trim it."""
+        if n_points < 1:
+            raise ValueError("n_points must be positive")
+        grid_size = math.ceil(n_points ** (1 / self.pos_dim))
+        while grid_size ** self.pos_dim < n_points:
+            grid_size += 1
+        axes = [torch.linspace(0, 1, grid_size, device=device, dtype=dtype)
+                for _ in range(self.pos_dim)]
+        return torch.stack(torch.meshgrid(*axes, indexing="ij"), dim=-1).reshape(-1, self.pos_dim)[:n_points]
 
 
 class GNO2D(GNO):
-    """
-    Graph Neural Operator specialized for 2D irregular meshes.
-    """
+    """Graph Neural Operator specialized for 2D irregular meshes."""
 
-    def _default_positions(
-        self, n_points: int, device: torch.device, dtype: torch.dtype
-    ) -> torch.Tensor:
-        """Generate default 2D grid positions."""
-        # Square root for roughly square grid
-        grid_size = int(
-            torch.sqrt(torch.tensor(n_points, device=device)).floor().item()
-        )
-
-        # Create 2D grid
-        x = torch.linspace(0, 1, grid_size, device=device, dtype=dtype)
-        y = torch.linspace(0, 1, grid_size, device=device, dtype=dtype)
-        xx, yy = torch.meshgrid(x, y, indexing="ij")
-
-        # Flatten and take first n_points
-        positions = torch.stack([xx.flatten(), yy.flatten()], dim=-1)
-        if positions.shape[0] > n_points:
-            positions = positions[:n_points]
-        elif positions.shape[0] < n_points:
-            # Pad with last position if needed
-            padding = torch.full(
-                (n_points - positions.shape[0], 2),
-                positions[-1].item(),
-                device=device,
-                dtype=dtype,
-            )
-            positions = torch.cat([positions, padding], dim=0)
-
-        return positions
+    def _position_dim(self) -> int:
+        return 2
 
 
 class GNO3D(GNO):
-    """
-    Graph Neural Operator specialized for 3D irregular meshes.
-    """
+    """Graph Neural Operator specialized for 3D irregular meshes."""
 
-    def _default_positions(
-        self, n_points: int, device: torch.device, dtype: torch.dtype
-    ) -> torch.Tensor:
-        """Generate default 3D grid positions."""
-        # Cube root for roughly cubic grid
-        grid_size = int(torch.tensor(n_points, device=device).pow(1 / 3).floor().item())
-
-        # Create 3D grid
-        x = torch.linspace(0, 1, grid_size, device=device, dtype=dtype)
-        y = torch.linspace(0, 1, grid_size, device=device, dtype=dtype)
-        z = torch.linspace(0, 1, grid_size, device=device, dtype=dtype)
-        xx, yy, zz = torch.meshgrid(x, y, z, indexing="ij")
-
-        # Flatten and take first n_points
-        positions = torch.stack([xx.flatten(), yy.flatten(), zz.flatten()], dim=-1)
-        if positions.shape[0] > n_points:
-            positions = positions[:n_points]
-        elif positions.shape[0] < n_points:
-            padding = torch.full(
-                (n_points - positions.shape[0], 3),
-                positions[-1].item(),
-                device=device,
-                dtype=dtype,
-            )
-            positions = torch.cat([positions, padding], dim=0)
-
-        return positions
+    def _position_dim(self) -> int:
+        return 3
 
 
 if __name__ == "__main__":
