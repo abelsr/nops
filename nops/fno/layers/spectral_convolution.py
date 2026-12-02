@@ -212,50 +212,44 @@ class SpectralConvolution(nn.Module):
         if len(sizes) != self.dim:
             raise ValueError(f"Expected input to have {self.dim + 2} dimensions (including batch and channel), but got {len(sizes) + 2}")
 
-        # Apply N-dimensional FFT in float32
-        with amp.autocast('cuda', enabled=False): # type: ignore
-            x_ft = torch.fft.fftn(x.float(), dim=tuple(range(-self.dim, 0)), norm='ortho')
+        # rfftn stores only non-negative frequencies on the final axis.
+        # Full axes retain both signs, so cover every sign combination.
+        with amp.autocast('cuda', enabled=False):
+            x_ft = torch.fft.rfftn(x.float(), dim=tuple(range(-self.dim, 0)), norm='ortho')
 
-        # Separate into real and imaginary parts
-        x_ft_real, x_ft_imag = x_ft.real, x_ft.imag
-
-        # Initialize output tensors in Fourier space
-        out_ft_real = torch.zeros(batch_size, self.out_channels, *sizes, dtype=x_ft_real.dtype, device=x.device)
-        out_ft_imag = torch.zeros(batch_size, self.out_channels, *sizes, dtype=x_ft_imag.dtype, device=x.device)
-
-        # Apply weight mixing based on factorization type
         if self.factorization == 'dense':
-            # Use weights directly
-            out_ft_real, out_ft_imag = self.mix_weights(
-                out_ft_real, out_ft_imag, x_ft_real, x_ft_imag, self.weights_real, self.weights_imag
-            )
+            weights_real, weights_imag = self.weights_real, self.weights_imag
         elif self.factorization == 'tucker':
-            # Reconstruct weights from Tucker factorization and use them directly
-            out_ft_real, out_ft_imag = self.mix_weights(
-                out_ft_real, out_ft_imag, x_ft_real, x_ft_imag,
-                tl.tucker_to_tensor((self.core_real, [factor for factor in self.factors_real])),
-                tl.tucker_to_tensor((self.core_imag, [factor for factor in self.factors_imag]))
-            )
+            weights_real = tl.tucker_to_tensor((self.core_real, list(self.factors_real)))
+            weights_imag = tl.tucker_to_tensor((self.core_imag, list(self.factors_imag)))
         elif self.factorization == 'cp':
-            # Reconstruct weights from CP factorization and use them directly
-            out_ft_real, out_ft_imag = self.mix_weights(
-                out_ft_real, out_ft_imag, x_ft_real, x_ft_imag,
-                tl.cp_to_tensor((self.weights_cp_real, [factor for factor in self.factors_cp_real])), # type: ignore
-                tl.cp_to_tensor((self.weights_cp_imag, [factor for factor in self.factors_cp_imag]))  # type: ignore
-            )
-        elif self.factorization == 'tt':
-            # Reconstruct weights from TT factorization and use them directly
-            out_ft_real, out_ft_imag = self.mix_weights(
-                out_ft_real, out_ft_imag, x_ft_real, x_ft_imag,
-                tl.tt_to_tensor(self.factors_tt_real), # type: ignore
-                tl.tt_to_tensor(self.factors_tt_imag)  # type: ignore
-            )
+            weights_real = tl.cp_to_tensor((self.weights_cp_real, list(self.factors_cp_real)))
+            weights_imag = tl.cp_to_tensor((self.weights_cp_imag, list(self.factors_cp_imag)))
+        else:
+            weights_real = tl.tt_to_tensor(self.factors_tt_real)
+            weights_imag = tl.tt_to_tensor(self.factors_tt_imag)
 
-        # Combine real and imaginary parts
-        out_ft = torch.complex(out_ft_real, out_ft_imag)
+        out_ft = x_ft.new_zeros(batch_size, self.out_channels, *x_ft.shape[2:])
+        last_modes = min(self.modes[-1], x_ft.shape[-1])
+        for corner in range(2 ** (self.dim - 1)):
+            fft_slices = []
+            weight_slices = []
+            for axis in range(self.dim - 1):
+                negative = (corner >> axis) & 1
+                # Positive and negative ranges must never overlap.
+                available = sizes[axis] // 2 if negative else (sizes[axis] + 1) // 2
+                count = min(self.modes[axis], available)
+                if not count:
+                    break
+                fft_slices.append(slice(-count, None) if negative else slice(0, count))
+                weight_slices.append(slice(0, count))
+            else:
+                fft_index = (Ellipsis, *fft_slices, slice(0, last_modes))
+                weight_index = (Ellipsis, *weight_slices, slice(0, last_modes))
+                weight = torch.complex(weights_real[weight_index], weights_imag[weight_index])
+                out_ft[fft_index] = torch.einsum('bi...,io...->bo...', x_ft[fft_index], weight)
 
-        # Apply IFFT to return to spatial domain
-        out = torch.fft.ifftn(out_ft, dim=tuple(range(-self.dim, 0)), s=sizes, norm='ortho').real
+        out = torch.fft.irfftn(out_ft, dim=tuple(range(-self.dim, 0)), s=sizes, norm='ortho')
 
         # Add learnable bias if present
         if self.bias is not None:
