@@ -1,0 +1,99 @@
+---
+title: Models
+description: Neural operator families available in nops.
+---
+
+nops includes several neural operator families. Import each model from its module:
+
+| Family | Import | Description |
+| --- | --- | --- |
+| FNO | `from nops.fno.models.original import FNO` | Fourier Neural Operator with spectral layers. |
+| DeepONet | `from nops.deeponet.models.deeponet import DeepONet` | Branch and trunk networks for functions and query points. |
+| GNO | `from nops.gno.models.original import GNO` | Graph Neural Operator for point-based data. |
+| CNO | `from nops.cno import CNO2d` | A 2D convolutional encoder–decoder inspired by CNO. |
+
+## Fourier Neural Operator
+
+A Fourier layer transforms a feature field to frequency space, applies learned weights to selected modes, and transforms back. For a periodic domain, one common spectral convolution is
+
+$$
+(\mathcal{K}v)(x)=\mathcal{F}^{-1}\!\left(R(k)\,\mathcal{F}(v)(k)\right)(x),
+$$
+
+where $\mathcal{F}$ is the Fourier transform and $R(k)$ is a learned channel-mixing matrix on retained frequencies. This describes the spectral component; practical FNO blocks may also include pointwise linear maps, nonlinearities, and other implementation details.
+
+## Graph Neural Operator
+
+`GNO` operates on point features with positions and a graph built using radius or k-nearest-neighbor search. Conceptually, a graph operator aggregates information from neighbors:
+
+$$
+h_i^{\prime} = \sum_{j\in\mathcal{N}(i)} \phi(h_i,h_j,x_i,x_j),
+$$
+
+where $x_i$ is a point, $h_i$ its features, $\mathcal{N}(i)$ its neighbors and $\phi$ a learned message. This is a schematic message-passing expression, not the exact update rule of every GNO layer. Input has shape `(batch, channels, points)`; positions have shape `(batch, points, pos_dim)`.
+
+```python
+import torch
+from nops.gno.models.original import GNO
+
+model = GNO(in_channels=3, out_channels=1, neighbor_strategy="knn", k_neighbors=8)
+x = torch.randn(4, 3, 64)
+pos = torch.rand(4, 64, 2)
+y = model(x, pos=pos)
+print(y.shape)  # torch.Size([4, 1, 64])
+```
+
+## DeepONet
+
+DeepONet combines a branch representation of the input function $a$ with a trunk representation of the query point $y$. For a scalar output, the central idea is a latent inner product:
+
+$$
+\widehat{\mathcal G}(a)(y)=\sum_{k=1}^{p} b_k(a)\,t_k(y).
+$$
+
+Here $p$ is the shared latent width; the final sizes in `branch_layers` and `trunk_layers` must match. The branch receives discretized function values and the trunk receives query coordinates.
+
+```python
+import torch
+from nops.deeponet.models.deeponet import DeepONet
+
+model = DeepONet(branch_layers=[100, 128, 64], trunk_layers=[2, 128, 64])
+branch = torch.randn(4, 100)   # function values at sensors
+trunk = torch.randn(4, 25, 2)  # query points
+y = model(branch, trunk)
+print(y.shape)  # torch.Size([4, 25, 1])
+```
+
+## CNO-inspired model
+
+`CNO2d` is a practical CNO-inspired implementation, not an exact reproduction of the original architecture. Input height and width must be divisible by `2 ** num_layers`.
+
+```python
+import torch
+from nops.cno import CNO2d
+
+model = CNO2d(in_channels=1, out_channels=1, hidden_channels=16, num_layers=3)
+y = model(torch.randn(4, 1, 64, 64))
+print(y.shape)  # torch.Size([4, 1, 64, 64])
+```
+
+### Channel-affine adaptation
+
+`apply_nlt` freezes existing parameters and adds trainable output-channel factors and kernel offsets to each `Conv2d`. For output channel $c$ the parametrized kernel is
+
+$$
+W'_{c,\ldots}=\alpha_c W_{c,\ldots}+\beta_c,
+$$
+
+with trainable scalars $\alpha_c$ and $\beta_c$, initialized to one and zero respectively. Construct the optimizer **after** applying it:
+
+```python
+from nops.cno import apply_nlt
+
+apply_nlt(model)
+optimizer = torch.optim.AdamW(
+    (p for p in model.parameters() if p.requires_grad), lr=1e-4
+)
+```
+
+To restore an adapted checkpoint, instantiate the same architecture, call `apply_nlt(model)`, and then load its state dictionary. The filtered activation does not guarantee alias-free or resolution-invariant behavior; circular padding alone does not make the whole network exactly periodic.

@@ -1,0 +1,47 @@
+---
+title: Physics-informed learning
+description: Build an autograd-based PDE residual objective.
+---
+
+Physics-informed objectives complement observations with residuals evaluated at collocation points. For 1D viscous Burgers,
+
+$$
+\partial_t u + u\,\partial_x u - \nu\,\partial_{xx}u = 0.
+$$
+
+The following example uses a small coordinate network to match the `BurgersResidual` interface. It demonstrates one optimization step, not a converged solution.
+
+```python
+import torch
+from torch import nn
+from nops.losses import BurgersResidual, CombinedLoss, DataLoss
+
+class CoordinateModel(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.net = nn.Sequential(nn.Linear(2, 32), nn.Tanh(), nn.Linear(32, 1))
+
+    def forward(self, x, t):
+        return self.net(torch.cat((x, t), dim=-1))
+
+model = CoordinateModel()
+optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+loss_fn = CombinedLoss({
+    "data": (1.0, DataLoss(reduction="mse")),
+    "pde": (1e-3, BurgersResidual(nu=0.01, dim=1)),
+})
+
+x = torch.rand(32, 1, requires_grad=True)
+t = torch.rand(32, 1, requires_grad=True)
+target = torch.sin(x)  # Synthetic observations, not a PDE solution.
+optimizer.zero_grad()
+prediction = model(x, t)
+total, terms = loss_fn(data=(prediction, target), pde=(model, x, t))
+total.backward()
+optimizer.step()
+print({name: value.item() for name, value in terms.items()})
+```
+
+The model output must remain differentiable with respect to its coordinates. Do not evaluate the residual inside `torch.no_grad()`; the loss uses first and second derivatives. A model that consumes an entire discretized field, such as `FNO`, does not automatically satisfy this coordinate-callable interface.
+
+Boundary and initial conditions are separate objectives; add suitable terms and collocation points for an actual problem. The `nops.losses.derivatives` module provides autograd-based derivative helpers.

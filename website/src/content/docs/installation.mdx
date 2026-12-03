@@ -1,0 +1,37 @@
+---
+title: Installation
+description: Install nops and run the documentation locally.
+---
+
+nops requires **Python 3.12 or newer**. Add the published package to a project with [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv add nops
+```
+
+For development, clone the [repository](https://github.com/abelsr/nops) and install dependencies:
+
+```bash
+git clone https://github.com/abelsr/nops.git
+cd nops
+uv sync --group dev
+```
+
+## Run this website locally
+
+This Astro + Starlight site lives in `website/`, independently of the existing MkDocs documentation. Use **npm** for the website environment and **uv** for Python package management. Install Node.js (20.3+ recommended), then:
+
+```bash
+cd website
+npm install
+npm run dev
+```
+
+Open the local URL shown by Astro. To produce the GitHub Pages-ready static site:
+
+```bash
+npm run build
+npm run preview
+```
+
+The build output is written to `website/dist/`. The site is configured for the project path `/nops/`.

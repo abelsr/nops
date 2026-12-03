@@ -1,0 +1,31 @@
+---
+title: Quick start
+description: Create a Fourier Neural Operator and run a forward pass.
+---
+
+This example creates a two-dimensional Fourier Neural Operator and runs a forward pass on random input. It demonstrates the model interface; it does not train a PDE solver.
+
+```python
+import torch
+import torch.nn as nn
+from nops.fno.models.original import FNO
+
+model = FNO(
+    modes=[12, 12],
+    num_fourier_layers=4,
+    in_channels=3,
+    lifting_channels=32,
+    projection_channels=32,
+    out_channels=1,
+    mid_channels=64,
+    activation=nn.GELU(),
+    add_grid=True,
+)
+x = torch.randn(8, 3, 64, 64)
+y = model(x)
+print(y.shape)  # torch.Size([8, 1, 64, 64])
+```
+
+Tensors use `(batch, channels, height, width)`. With `add_grid=True`, spatial coordinates are appended internally.
+
+Next, explore [models](/nops/models/) and [data and losses](/nops/data-and-losses/).

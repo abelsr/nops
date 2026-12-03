@@ -1,0 +1,38 @@
+---
+title: Neural operators made simple
+description: A PyTorch toolkit for neural operators and physics-informed learning.
+template: splash
+---
+
+<div class="landing-hero">
+  <div class="landing-copy">
+    <span class="landing-label">nops</span>
+    <h1>Neural Operators<br />made <em>simple</em></h1>
+    <p>Explore scientific and engineering problems with neural operators, bringing together models, physics and data with PyTorch.</p>
+    <div class="landing-actions">
+      <a class="primary-button" href="/nops/quickstart/">Get started <span aria-hidden="true">→</span></a>
+      <a class="outline-button" href="/nops/models/">Explore models</a>
+    </div>
+  </div>
+  <figure class="field-figure">
+    <img src="/nops/field.png" alt="Illustration of a smooth two-dimensional scalar field with x and y axes" />
+    <figcaption>Illustrative field · not simulation data</figcaption>
+  </figure>
+  <div class="code-window" aria-label="Python example">
+    <div class="code-header"><span class="window-dots"><i></i><i></i><i></i></span><span>Python</span></div>
+    <pre><code><span class="code-keyword">import</span> torch{"\n"}<span class="code-keyword">import</span> torch.nn <span class="code-keyword">as</span> nn{"\n"}<span class="code-keyword">from</span> nops.fno.models.original <span class="code-keyword">import</span> FNO{"\n\n"}<span class="code-comment"># Define a Fourier Neural Operator</span>{"\n"}model = FNO({"\n"}    modes=[12, 12], num_fourier_layers=4,{"\n"}    in_channels=3, out_channels=1,{"\n"}    lifting_channels=32, mid_channels=64,{"\n"}    projection_channels=32,{"\n"}    activation=nn.GELU(), add_grid=True,{"\n"}){"\n\n"}<span class="code-comment"># Run a forward pass</span>{"\n"}y = model(torch.randn(8, 3, 64, 64))</code></pre>
+  </div>
+</div>
+
+<div class="feature-grid">
+  <a class="feature-card" href="/nops/models/"><span class="card-icon">◇</span><span><strong>Operator models</strong><small>FNO, DeepONet, GNO and CNO.</small></span></a>
+  <a class="feature-card" href="/nops/data-and-losses/#losses"><span class="card-icon">∇</span><span><strong>Physics-informed</strong><small>PDE residuals, derivatives and constraints.</small></span></a>
+  <a class="feature-card" href="/nops/data-and-losses/"><span class="card-icon">▤</span><span><strong>Scientific data</strong><small>Generators, datasets and DataLoaders.</small></span></a>
+  <a class="feature-card" href="/nops/quickstart/"><span class="card-icon">ϟ</span><span><strong>Built on PyTorch</strong><small>Flexible training and inference.</small></span></a>
+</div>
+
+<div class="landing-more">
+  <div><span class="landing-label">EXPLORE NOPS</span><h2>From equations to operators.</h2><p>Start with a model, bring your data, and explore physics-informed learning.</p></div>
+  <div class="more-grid"><a href="/nops/models/"><strong>01 / Models</strong><span>Find the right architecture →</span></a><a href="/nops/data-and-losses/"><strong>02 / Data &amp; losses</strong><span>Build your experiment →</span></a><a href="/nops/installation/"><strong>03 / Installation</strong><span>Set up your environment →</span></a></div>
+  <p class="alpha-note">nops is an alpha-stage project; APIs may change between releases.</p>
+</div>

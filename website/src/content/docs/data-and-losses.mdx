@@ -1,0 +1,89 @@
+---
+title: Data & losses
+description: Generate PDE datasets and construct training objectives.
+---
+
+## PDE datasets
+
+`nops.data` provides generators and PyTorch datasets for six problems. Constructing a dataset with a generator generates samples immediately; begin with a small sample count and resolution when exploring.
+
+| Problem | Generator and dataset | Input → target |
+| --- | --- | --- |
+| Burgers | `BurgersGenerator`, `BurgersDataset` | Initial condition → solution snapshot |
+| Navier–Stokes | `NavierStokesGenerator`, `NavierStokesDataset` | Initial vorticity → vorticity snapshot |
+| Heat | `HeatGenerator`, `HeatDataset` | Initial condition → solution snapshot |
+| Wave | `WaveGenerator`, `WaveDataset` | Initial displacement and velocity → displacement snapshot |
+| Darcy | `DarcyGenerator`, `DarcyDataset` | Permeability → pressure |
+| Poisson | `PoissonGenerator`, `PoissonDataset` | Source → potential |
+
+The precise tensor shapes and generator options depend on the problem. `GaussianRF` is also available for sampling Gaussian random fields.
+
+### Generate Burgers data
+
+```python
+from nops.data import BurgersDataset, BurgersGenerator
+
+generator = BurgersGenerator(N=64, nu=0.1, T=0.1, record_steps=1)
+dataset = BurgersDataset(generator=generator, n_samples=8)
+loader = dataset.get_dataloader(batch_size=4, shuffle=True)
+x, y = next(iter(loader))
+print(x.shape, y.shape)  # (4, 64), (4, 64)
+```
+
+Each pair contains the initial condition and a solution snapshot. By default the last snapshot is selected; pass `snapshot_idx` to choose another. The dataset has no channel axis, so use `x.unsqueeze(1)` and `y.unsqueeze(1)` when feeding a channels-first 1D FNO.
+
+### Save and reload
+
+```python
+dataset.save("burgers.pt")
+restored = BurgersDataset.load("burgers.pt")
+# Or load the saved file lazily on first access:
+on_disk = BurgersDataset(mode="disk", path="burgers.pt")
+```
+
+Disk mode loads the full data dictionary on first access and caches it in memory; it is not per-sample streaming. Load only files you trust.
+
+## Losses
+
+`nops.losses` includes supervised data terms, PDE residuals, boundary and initial-condition losses, and variational energy losses. The default `DataLoss()` is **relative L2**, not MSE. Choose `reduction="mse"`, `"mae"`, or `"rel_l2"` explicitly when appropriate.
+
+For `reduction="mse"`, the loss is the mean over all tensor elements:
+
+$$
+\mathcal{L}_{\mathrm{data}}=\frac{1}{M}\sum_{i=1}^{M}(\hat{u}_i-u_i)^2.
+$$
+
+```python
+import torch
+from nops.losses import CombinedLoss, DataLoss
+
+prediction = torch.randn(4, 1, 64, requires_grad=True)
+target = torch.randn(4, 1, 64)
+loss_fn = CombinedLoss({"data": (1.0, DataLoss(reduction="mse"))})
+total, terms = loss_fn(data=(prediction, target))
+total.backward()
+print(total.item(), terms["data"].item())
+```
+
+`CombinedLoss` returns the weighted total and a dictionary of **unweighted, detached** term values. Each registered term requires its own named input. Tuple values are unpacked as positional arguments; dictionaries are unpacked as keyword arguments.
+
+For the default `rel_l2` reduction, nops flattens the non-batch dimensions and averages the per-sample relative norm:
+
+$$
+\mathcal L_{\mathrm{rel}} = \frac{1}{B}\sum_{b=1}^{B}
+\frac{\lVert\hat u_b-u_b\rVert_2}{\lVert u_b\rVert_2+\varepsilon}.
+$$
+
+Here $B$ is batch size and $\varepsilon$ is `DataLoss.eps`. For multiple terms, `CombinedLoss` uses $\mathcal L=\sum_j \lambda_j\mathcal L_j$, with weights $\lambda_j$ supplied in its constructor.
+
+### Physics residuals
+
+For example, the 1D Burgers residual is
+
+$$
+r(x,t)=\partial_t u + u\,\partial_x u-\nu\,\partial_{xx}u.
+$$
+
+`BurgersResidual(nu=..., dim=1)` computes the mean squared residual using autograd. It expects a callable `model(x, t)` and collocation tensors `x` and `t`, each of shape `(N, 1)`. This interface is not the same as the grid-tensor FNO interface: an adapter or a coordinate-based model is required. See [Physics-informed learning](/nops/physics/) for a complete runnable example.
+
+Other available terms include `HeatResidual`, `WaveResidual`, `PoissonResidual`, `DarcyResidual`, `NavierStokesResidual` and `GenericPDELoss`; boundary terms include `DirichletLoss`, `NeumannLoss`, `PeriodicLoss` and `RobinLoss`. See the [API reference](/nops/api/) and source for their individual calling conventions.
