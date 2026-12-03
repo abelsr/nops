@@ -1,0 +1,52 @@
+---
+title: Work with AI agents
+description: A reusable prompt for building and checking nops experiments with a coding agent.
+---
+
+Coding agents can help explore nops, prepare experiments, and explain neural operators. Copy the prompt below into your preferred agent and replace the bracketed fields with your task. It works as a starting point for tools such as **Phoson**, **Claude Code**, and **Codex**; it does not require any one provider.
+
+<div className="agent-grid">
+  <a href="https://phoson.lat/" className="agent-card"><img src="/nops/phoson.svg" alt="" /><span><strong>Phoson</strong><small>Open-source agent engine</small></span><span aria-hidden="true">↗</span></a>
+  <a href="https://code.claude.com/docs/en/overview" className="agent-card"><img src="/nops/claude.svg" alt="" /><span><strong>Claude Code</strong><small>Anthropic coding agent</small></span><span aria-hidden="true">↗</span></a>
+  <a href="https://developers.openai.com/codex/" className="agent-card"><img className="openai-mark" src="/nops/codex.svg" alt="" /><span><strong>Codex</strong><small>OpenAI coding agent</small></span><span aria-hidden="true">↗</span></a>
+</div>
+
+## Copy the prompt
+
+```text
+You are helping me use nops, a PyTorch library for neural operators.
+
+My goal: [describe the PDE or operator-learning task].
+Data: [describe inputs, targets, shapes, units and boundary conditions].
+Constraints: [compute budget, hardware, accuracy target and available time].
+Deliverable: [for example, a runnable training script or an explanation].
+
+Before writing code:
+1. Read the documentation at https://abelsr.github.io/nops/ and inspect
+   the installed version or repository source for the actual API. Do not
+   assume an argument or model interface exists.
+2. Ask for missing details that materially affect the solution. State any
+   assumptions about the PDE, boundary conditions, units and tensor shapes.
+3. Propose a small, reproducible baseline and explain the model, data split,
+   loss, validation metric and computational cost.
+
+When implementing:
+- Use uv for Python environment and package management.
+- Use the nops API appropriate to the installed version; the project is alpha.
+- Show shapes at model and loss boundaries, and explain preprocessing.
+- Distinguish synthetic demonstrations from real experimental results.
+- For physics losses, verify the model callable and coordinate/autograd
+  requirements instead of assuming a grid-based FNO is interchangeable.
+- Run small tests or smoke checks when possible and report exact commands,
+  outcomes, limitations and anything you could not verify.
+- Do not claim convergence, physical correctness, or benchmark performance
+  without evidence. Do not change or delete unrelated files.
+```
+
+## Provide useful context
+
+For better results, include a small representative batch, its tensor shapes, the governing equation and units, initial and boundary conditions, and how training and validation samples are split. Remove credentials and sensitive data before sharing prompts, logs or files.
+
+Review generated code and scientific claims before using them. AI agents can make mistakes, particularly when APIs change or when physical assumptions are implicit. The [API reference](/nops/api/), [training guide](/nops/training/), and [physics-informed guide](/nops/physics/) are useful starting points. A machine-readable documentation index is available at [`llms.txt`](/nops/llms.txt).
+
+Product names and marks belong to their respective owners; these links do not imply endorsement or integration.

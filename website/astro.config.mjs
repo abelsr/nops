@@ -20,6 +20,7 @@ export default defineConfig({
         { label: 'Installation', link: '/installation/' },
         { label: 'Quick start', link: '/quickstart/' },
         { label: 'Training a model', link: '/training/' },
+        { label: 'AI agent prompt', link: '/ai-agents/' },
       ] },
       { label: 'Explore', items: [
         { label: 'Models', link: '/models/' },
