@@ -8,6 +8,7 @@
 - [Installation](https://abelsr.github.io/nops/installation/): Python requirements, installation using uv, and website development.
 - [Quick start](https://abelsr.github.io/nops/quickstart/): Create and run a Fourier Neural Operator.
 - [Training a model](https://abelsr.github.io/nops/training/): Supervised training and checkpoints.
+- [AI agent prompt](https://abelsr.github.io/nops/ai-agents/): Reusable prompt and guidance for coding agents.
 - [Models](https://abelsr.github.io/nops/models/): FNO, DeepONet, GNO, and a CNO-inspired model.
 - [Data and losses](https://abelsr.github.io/nops/data-and-losses/): PDE generators, datasets, and loss functions.
 - [Physics-informed learning](https://abelsr.github.io/nops/physics/): Autograd-based Burgers residual example.

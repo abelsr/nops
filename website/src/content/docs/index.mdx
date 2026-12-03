@@ -13,6 +13,11 @@ template: splash
       <a class="primary-button" href="/nops/quickstart/">Get started <span aria-hidden="true">→</span></a>
       <a class="outline-button" href="/nops/models/">Explore models</a>
     </div>
+    <div class="agent-strip">
+      <div class="agent-strip-title"><div class="agent-avatars"><img class="phoson-mark" src="/nops/phoson.svg" alt="Phoson" /><img src="/nops/claude.svg" alt="Claude Code" /><img class="openai-mark" src="/nops/codex.svg" alt="Codex" /></div><span><strong>Build with your AI agent</strong><small>Give your agent the nops documentation.</small></span></div>
+      <div class="agent-prompt"><code id="agent-prompt-text">Read https://abelsr.github.io/nops/llms.txt and help me build with nops. Verify the API and use uv.</code><button type="button" id="copy-agent-prompt" aria-label="Copy prompt for AI agents">Copy prompt</button></div>
+      <a class="agent-guide-link" href="/nops/ai-agents/">Agent guide ↗</a>
+    </div>
   </div>
   <figure class="field-figure">
     <img src="/nops/field.png" alt="Illustration of a smooth two-dimensional scalar field with x and y axes" />
@@ -34,5 +39,19 @@ template: splash
 <div class="landing-more">
   <div><span class="landing-label">EXPLORE NOPS</span><h2>From equations to operators.</h2><p>Start with a model, bring your data, and explore physics-informed learning.</p></div>
   <div class="more-grid"><a href="/nops/models/"><strong>01 / Models</strong><span>Find the right architecture →</span></a><a href="/nops/data-and-losses/"><strong>02 / Data &amp; losses</strong><span>Build your experiment →</span></a><a href="/nops/installation/"><strong>03 / Installation</strong><span>Set up your environment →</span></a></div>
+  <script>{`const button = document.getElementById('copy-agent-prompt');
+if (button && !button.dataset.ready) {
+  button.dataset.ready = 'true';
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById('agent-prompt-text').textContent);
+      button.textContent = 'Copied!';
+      setTimeout(() => { button.textContent = 'Copy prompt'; }, 2000);
+    } catch {
+      button.textContent = 'Copy failed';
+      setTimeout(() => { button.textContent = 'Copy prompt'; }, 2000);
+    }
+  });
+}`}</script>
   <p class="alpha-note">nops is an alpha-stage project; APIs may change between releases.</p>
 </div>
