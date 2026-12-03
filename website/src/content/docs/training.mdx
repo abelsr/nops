@@ -1,0 +1,53 @@
+---
+title: Training a model
+description: Run a minimal supervised training step with PyTorch.
+---
+
+Given input functions $a_i$, target fields $u_i$, and model parameters $\theta$, supervised training seeks parameters that reduce an empirical objective such as
+
+$$
+\min_{\theta}\;\frac{1}{N}\sum_{i=1}^{N}\left\|\mathcal G_{\theta}(a_i)-u_i\right\|_2^2.
+$$
+
+The exact normalization depends on the chosen loss and tensor dimensions. The following self-contained example trains an FNO on synthetic tensors for a single step. It demonstrates the training interface; random targets do **not** represent a PDE dataset or a meaningful scientific result.
+
+```python
+import torch
+from torch import nn
+from nops.fno.models.original import FNO
+from nops.losses import DataLoss
+
+torch.manual_seed(0)
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+model = FNO(
+    modes=[8, 8], num_fourier_layers=2,
+    in_channels=1, out_channels=1,
+    lifting_channels=16, mid_channels=16, projection_channels=16,
+    activation=nn.GELU(), add_grid=True,
+).to(device)
+optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+criterion = DataLoss(reduction="mse")
+
+x = torch.randn(4, 1, 32, 32, device=device)
+y = torch.randn(4, 1, 32, 32, device=device)
+model.train()
+optimizer.zero_grad()
+prediction = model(x)
+loss = criterion(prediction, y)
+loss.backward()
+optimizer.step()
+print(f"training loss: {loss.item():.4f}")
+```
+
+Replace the synthetic tensors with batches from a compatible `DataLoader`; inputs and targets need the same spatial layout and the target must match the model's output shape. For validation, call `model.eval()` and use `torch.no_grad()` around inference. Split training and validation samples before tuning or reporting metrics.
+
+## Save and restore weights
+
+```python
+torch.save(model.state_dict(), "fno-weights.pt")
+# Create the same FNO architecture before loading.
+model.load_state_dict(torch.load("fno-weights.pt", map_location=device, weights_only=True))
+model.eval()
+```
+
+The architecture and preprocessing configuration are not stored by `state_dict`; keep them alongside your checkpoint. See [Data & losses](/nops/data-and-losses/) for datasets and [Physics-informed learning](/nops/physics/) for PDE residuals.

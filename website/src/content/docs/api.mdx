@@ -1,0 +1,45 @@
+---
+title: API reference
+description: A navigable map of nops modules and their main entry points.
+---
+
+This reference covers the principal entry points in the current source tree. nops is alpha software; consult the linked source for complete signatures and version-specific behavior.
+
+## Models
+
+| Entry point | Purpose | Main inputs |
+| --- | --- | --- |
+| [`nops.fno.models.original.FNO`](https://github.com/abelsr/nops/blob/main/nops/fno/models/original.py) | Fourier operator | `modes`, layer count, channel sizes and activation |
+| [`nops.deeponet.models.deeponet.DeepONet`](https://github.com/abelsr/nops/blob/main/nops/deeponet/models/deeponet.py) | Branch/trunk operator | `branch_layers`, `trunk_layers` |
+| `nops.deeponet.models.deeponet.DeepONetCartesianProd` | Cartesian-product variant | Branch/trunk layer sizes |
+| [`nops.gno.models.original.GNO`](https://github.com/abelsr/nops/blob/main/nops/gno/models/original.py) | Graph operator | Input/output channels, neighbor configuration |
+| `nops.gno.models.original.GNO2D`, `GNO3D` | Dimension-specific graph variants | Input/output channels |
+| [`nops.cno.CNO2d`](https://github.com/abelsr/nops/blob/main/nops/cno.py) (`CNO`) | CNO-inspired encoder–decoder | Input/output channels, width, number of levels |
+| `nops.cno.apply_nlt(model)` | Freeze existing parameters and add channel-affine Conv2d kernel transforms | A module containing Conv2d layers |
+
+See [Models](/nops/models/) for examples and shape conventions.
+
+## Data
+
+The following are exported by `nops.data`:
+
+- Generators: `BurgersGenerator`, `NavierStokesGenerator`, `DarcyGenerator`, `HeatGenerator`, `WaveGenerator`, `PoissonGenerator`.
+- Datasets: corresponding `BurgersDataset`, `NavierStokesDataset`, `DarcyDataset`, `HeatDataset`, `WaveDataset`, `PoissonDataset`.
+- Shared interfaces: `BaseGenerator`, `BasePDEDataset`, `GaussianRF`.
+
+Datasets provide `get_dataloader(...)`, `save(path)` and `load(path)`. See [Data & losses](/nops/data-and-losses/) and the [source](https://github.com/abelsr/nops/tree/main/nops/data) for generator-specific parameters and dataset shapes.
+
+## Losses
+
+All names below are exported by `nops.losses`. Different losses have different `forward` signatures.
+
+| Category | Classes |
+| --- | --- |
+| Core | `PhysicsLoss`, `CombinedLoss`, `DataLoss` |
+| PDE | `BurgersResidual`, `DarcyResidual`, `HeatResidual`, `NavierStokesResidual`, `PoissonResidual`, `WaveResidual`, `GenericPDELoss` |
+| Boundary | `DirichletLoss`, `NeumannLoss`, `PeriodicLoss`, `RobinLoss` |
+| Initial | `InitialConditionLoss`, `InitialVelocityLoss` |
+| Energy | `DirichletEnergyLoss`, `PoissonEnergyLoss`, `DarcyEnergyLoss`, `ElasticEnergyLoss` |
+| Derivatives | `nops.losses.derivatives` module |
+
+See [Physics-informed learning](/nops/physics/) for an example and the [loss source](https://github.com/abelsr/nops/tree/main/nops/losses) for signatures and supported inputs.

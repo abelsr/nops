@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://abelsr.github.io/nops/sitemap-index.xml
