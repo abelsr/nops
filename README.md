@@ -101,6 +101,34 @@ print(f"Output Field Shape: {output.shape}")
 # > Output Field Shape: torch.Size([8, 1, 128, 128])
 ```
 
+## CNO-inspired 2D model and NLT
+
+`nops.cno` provides a practical CNO-inspired encoder–decoder with filtered
+activations, plus neuron linear transformation (NLT) for transfer learning:
+
+```python
+import torch
+from nops.cno import CNO2d, apply_nlt
+
+# Use periodic padding for periodic problems; the default is "zeros".
+model = CNO2d(1, 1, hidden_channels=16, num_layers=3, padding_mode="circular")
+x = torch.randn(4, 1, 64, 64)  # H and W must be divisible by 2**num_layers
+y = model(x)
+
+# After pretraining, freeze the original parameters and train only NLT factors.
+apply_nlt(model)
+optimizer = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=1e-4)
+# Save model.state_dict(); to restore, construct the same model, call
+# apply_nlt(model), then load the state dict.
+```
+
+This is a simplified CNO-inspired model, **not an exact implementation of the
+original CNO architecture**, and the practical filtering does not guarantee
+alias-free or resolution-invariant behavior. Circular convolution and filter
+padding do not make the entire network exactly periodic or translation
+equivariant: resampling still uses bilinear interpolation. The NLT adapter is
+an output-channel affine transformation of each `Conv2d` kernel.
+
 ## 🗺️ Roadmap
 
 - [x] **FNO (Fourier Neural Operator):** Original implementation with attention extensions.
